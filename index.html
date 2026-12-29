@@ -53,9 +53,12 @@ main{display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px;min-height:
 .mon h2{font-size:16px;text-align:center;margin:0;padding:7px 0;border-bottom:1px solid var(--line);background:var(--sub)}
 .mon ol{list-style:none;margin:0;padding:4px;overflow-y:auto;flex:1;min-height:0;background:#f4f7f2;position:relative;scrollbar-width:thin}
 .mon li{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;margin-bottom:3px;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
-.mon li b{background:#ff661a;color:#fff;border-radius:4px;padding:3px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mon li.on b{background:#fff;color:#a33400;box-shadow:0 0 0 3px #ff661a inset}
-.mon p{margin:0;padding:6px;text-align:center;font-weight:700;font-size:14px;border-top:1px solid var(--line)}
+.mon li input{width:100%;min-width:0;border:0;background:#ff661a;color:#fff;border-radius:4px;padding:3px 6px;line-height:1.5;text-overflow:ellipsis;cursor:default}
+.mon li input:read-write{cursor:text;box-shadow:0 0 0 1.5px #fff inset,0 0 0 1px #ff661a}   /* 可以修改的值加白色內框 */
+.mon li input:read-write:focus{background:#fff;color:#a33400;outline:3px solid #d98b00;outline-offset:-1px}
+.mon li.on input{background:#fff;color:#a33400;box-shadow:0 0 0 3px #ff661a inset}
+.mon p{display:flex;justify-content:center;align-items:center;gap:4px;margin:0;padding:6px 2px;white-space:nowrap;font-weight:700;font-size:14px;border-top:1px solid var(--line)}
+.mon p button{border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);padding:0 3px;font-weight:700;line-height:1.3}
 
 #wrap{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#fff;min-height:0}
 #board{position:absolute;left:0;top:0;transform-origin:0 0;background-image:linear-gradient(#dfe8dd 1px,transparent 1px),linear-gradient(90deg,#dfe8dd 1px,transparent 1px);background-size:28px 28px;user-select:none;-webkit-user-select:none}
@@ -144,7 +147,8 @@ footer{display:grid;grid-template-columns:var(--left,minmax(0,1fr)) minmax(0,1fr
 main:is([data-lv="4"],[data-lv="5"]) .lists{grid-template-columns:minmax(0,1fr)}
 @media (min-width:821px){
   main:is([data-lv="4"],[data-lv="5"]){grid-template-columns:140px minmax(0,1fr) auto}
-  main[data-lv="3"]{grid-template-columns:240px minmax(0,1fr)}
+  main[data-lv="3"]{grid-template-columns:252px minmax(0,1fr)}
+  main[data-lv="3"] .lists{grid-template-columns:90px minmax(0,1fr)}   /* 姓名欄加寬，名字才能完整顯示 */
   #field{width:min(33vw,640px,52vh);overflow-y:auto}
 }
 
@@ -258,6 +262,8 @@ const LISTS={
   x座標:[-200,0,200,0,-200,200],         // 第 4 關坦克出場的位置
   y座標:[100,50,-50,-100,0,50,100,-100]  // 第 5 關水管出場的高度
 };
+/* 過關後學生可以修改清單的值，這裡是各清單的範圍 [最小, 最大, 小數位數]；姓名是最多幾個字 */
+const RANGE={音符:[36,96,0],節拍:[.1,4,2],座號:[1,99,0],x座標:[-240,240,0],y座標:[-180,180,0]}, NAME_MAX=6;
 const BPM=120;   // 旋律速度，每分鐘幾拍
 const COUNT=LISTS.音符.length, FIXED=5, MAX_BEATS=4, MAX_SECS=5;
 /* 各關設定：積木組數（含綠旗）、橫向的最小畫布和散落區寬度、直向的最小畫布和散落區高度 */
@@ -282,8 +288,53 @@ let scale=1,W=0,H=0,portrait=false,index=0,runId=0,running=false,drag=null,level
 /* ---------- 清單 ---------- */
 for(const k in LISTS){
   const ol=$('#L'+k);
-  LISTS[k].forEach((v,i)=>{const li=document.createElement('li');const b=document.createElement('b');b.textContent=b.title=v;li.append(i+1,b);ol.append(li)});
-  ol.nextElementSibling.textContent='長度 '+LISTS[k].length;
+  LISTS[k].forEach((v,i)=>{
+    const li=document.createElement('li'),e=document.createElement('input');
+    e.type='text';e.autocomplete='off';e.spellcheck=false;e.maxLength=k==='姓名'?NAME_MAX:6;e.setAttribute('aria-label',`${k}第 ${i+1} 項`);
+    e.onfocus=()=>{if(!e.readOnly&&(running||tanks.length))halt('已停止，可以修改清單了。')};
+    e.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.isComposing)e.blur();else if(ev.key==='Escape'){e.value=LISTS[k][i];e.blur()}};
+    e.onchange=()=>editItem(k,i,e);
+    li.append(i+1,e);ol.append(li)});
+  const p=ol.nextElementSibling,undo=document.createElement('button');
+  undo.type='button';undo.textContent='還原';undo.hidden=true;undo.setAttribute('aria-label',`還原${k}清單`);
+  undo.onclick=()=>{halt();delete edits[level][k];loadLists();refresh();say('','清單已還原',`「${k}」清單恢復成原本的內容。`,editHint())};
+  p.append('長度 '+LISTS[k].length,undo);
+}
+/* ---------- 過關後修改清單 ----------
+   修改的內容依關卡分開保存（第 1、2 關用同樣的清單，但互不影響），重新整理網頁就會恢復原狀 */
+const ORIG=Object.fromEntries(Object.entries(LISTS).map(([k,v])=>[k,[...v]])), edits={};
+let rejectedAt=0;
+const solvedNow=()=>state[level-1].solved;
+const limit=k=>k==='姓名'?`1～${NAME_MAX} 個字`:`${RANGE[k][0]}～${RANGE[k][1]}`+(RANGE[k][2]?'':' 的整數');
+const editHint=()=>`點清單裡的值就能修改（${LV[level].lists.map(k=>`${k}：${limit(k)}`).join('，')}），再按「執行」看看有什麼不同。`;
+// 換上這一關的清單內容，並設定能不能修改
+function loadLists(){
+  LV[level].lists.forEach(k=>{
+    const now=edits[level]?.[k]||ORIG[k],ol=$('#L'+k);LISTS[k].splice(0,LISTS[k].length,...now);
+    ol.querySelectorAll('input').forEach((e,i)=>{e.value=e.title=now[i];e.readOnly=!solvedNow();e.tabIndex=solvedNow()?0:-1});
+    ol.nextElementSibling.querySelector('button').hidden=!edits[level]?.[k];
+  });
+}
+const refresh=()=>{clearLists();if(level>3)resetLog();draw([])};
+// 檢查學生輸入的內容，不合格回傳 null
+function parseItem(k,text){
+  const t=text.normalize('NFKC').replace(/[−–—]/g,'-').trim();
+  if(k==='姓名')return t&&[...t].length<=NAME_MAX?t:null;
+  const [lo,hi,dec]=RANGE[k],v=Number(t);
+  return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)&&v>=lo&&v<=hi&&+v.toFixed(dec)===v?v+0:null;
+}
+function editItem(k,i,e){
+  if(e.readOnly)return;
+  const v=parseItem(k,e.value),old=LISTS[k][i];
+  if(v===null){
+    const typed=e.value;e.value=old;rejectedAt=Date.now();
+    return say('',`「${k}」不能填「${typed}」`,`${k}要填 ${limit(k)}${RANGE[k]?.[2]?`，最多 ${RANGE[k][2]} 位小數`:''}。已經恢復成 ${old}。`,'換一個範圍內的內容試試看。');
+  }
+  e.value=v;if(v===old)return;
+  halt();(edits[level]??={})[k]??=[...LISTS[k]];edits[level][k][i]=v;
+  if(edits[level][k].every((x,j)=>x===ORIG[k][j]))delete edits[level][k];
+  loadLists();refresh();
+  say('','清單已修改',`「${k}」第 ${i+1} 項從 ${old} 改成 ${v}。`,'程式不用改，按「執行」看看結果有什麼不同。');
 }
 document.querySelectorAll('.cnt').forEach(e=>e.textContent=COUNT);
 function lightList(k,i){
@@ -664,7 +715,7 @@ function judge(prog,ev,tooLong,didSet,tooMany){
   if(ev.length===COUNT&&ev.every(right)){
     if(!didSet)return bad('旋律對了，但這次是剛好','索引一開始的值是上次留下來的，現在它已經變成 '+index+' 了。','再按一次執行，結果還會一樣嗎？要怎麼讓每次都從頭開始？');
     if(L2&&!usesLen(prog))return bad('旋律對了！還差一步',`你自己填了重複的次數。如果清單再加 1 個音符，${COUNT} 次就不夠了。`,'哪一塊積木知道清單有幾項？把它用在「重複」的空格裡。');
-    say('ok','過關！','整首旋律依序播完了。');return true;
+    say('ok','過關！','整首旋律依序播完了。',editHint());return true;
   }
   const empty=blanks(prog);
   if(has(prog,'play')&&empty.length)return bad('還有空格沒填',`${empty.join('、')}是空的，程式會把它當成 0。`,'這一格該填數字，還是放一塊橢圓積木？');
@@ -710,7 +761,7 @@ function judge3(prog,ev,tooLong,didSet,tooMany){
     if(ev.some(e=>e.secs<=0))return bad('說得太快了','內容都對，但每句話持續 0 秒，根本來不及看。','「持續」的秒數應該填多少？');
     if(!didSet)return bad('點名對了，但這次是剛好',`索引一開始的值是上次留下來的，現在它已經變成 ${index} 了。`,'再按一次執行，結果還會一樣嗎？要怎麼讓每次都從頭開始？');
     if(!usesLen(prog))return bad('點名對了！還差一步',`你自己填了重複的次數。如果有 1 位轉學生加入，${N} 次就不夠了。`,'哪一塊積木知道清單有幾項？把它用在「重複」的空格裡。');
-    say('ok','過關！',`${N} 位的座號和姓名都說完了。`);return true;
+    say('ok','過關！',`${N} 位的座號和姓名都說完了。`,editHint());return true;
   }
   const empty=blanks(prog);
   if(has(prog,'say')&&empty.length)return bad('還有空格沒填',`${empty.join('、')}是空的。`,'這一格該填數字，還是放一塊橢圓積木？');
@@ -747,7 +798,7 @@ function judge4(prog,ev){
   if(pos('change')<pos(first))return bad('少了第一個位置',`第一次${place}時，索引已經是 ${ev[0].from}，跳過了清單第 1 項。`,`一圈裡面，應該先${place}，還是先改變索引？`);
   if(!inLoop('wait'))return bad(`${N} ${u}${noun}擠在一起出現`,`位置都對，但每一圈之間沒有停頓，${noun}幾乎同時出場。`,`哪一塊積木可以讓${noun}一${u}一${u}出來？它放進「重複」裡了嗎？`);
   if(ev.length!==N||!ev.every(parked))return bad('出場順序不對',`從第 ${ev.findIndex((e,i)=>!parked(e,i))+1} ${u}開始和清單不一樣。`,`看看出場紀錄，哪一${u}的位置不對？`);
-  say('ok','過關！',`${N} ${u}${noun}依照清單順序出場了。`);return true;
+  say('ok','過關！',`${N} ${u}${noun}依照清單順序出場了。`,editHint());return true;
 }
 // 找出積木裡所有的值，包含一層一層放進去的橢圓積木
 const deep=v=>v?[v,...deep(v.i),...deep(v.a),...deep(v.b)]:[];
@@ -775,6 +826,7 @@ function showPts(){
 }
 function showScores(){
   $('#total').textContent=totalScore();$('#full').textContent=POINTS*LEVELS.length;
+  loadLists();
   LEVELS.forEach(l=>{const t=document.querySelector(`[data-level="${l}"]`);t.classList.toggle('done',state[l-1].solved);t.querySelector('small').textContent=`第 ${l} 關`+(state[l-1].solved?` ✓${scoreOf(l)}分`:'')});
 }
 // 一次執行的結果：過關後分數固定；積木沒改又錯一次，不重複扣
@@ -832,7 +884,7 @@ function connect(){
   google.script.run.withSuccessHandler(res=>{
     $('#go').disabled=false;
     if(!res.email){$('#who').textContent='未取得學校帳號';return sync('成績不會上傳')}
-    $('#who').textContent=$('#who').title=res.email;canUpload=true;saveKey='scratch-list:'+res.email;merge(res.levels);sync('✓ 已連線','ok');
+    $('#who').textContent=$('#who').title=res.email;canUpload=true;saveKey='scratch-list:'+res.email;merge(res.levels);sync('✓ 已連線','ok');if(!running)intro();
   }).withFailureHandler(err=>{
     $('#go').disabled=true;sync('無法讀取進度，點此重試','bad');$('#sync').title=err?.message||'';
   }).getProgress();
@@ -841,8 +893,8 @@ $('#sync').onclick=()=>canUpload?(tries=0,pump()):connect();
 addEventListener('beforeunload',e=>{if(sending||dirty)e.preventDefault()});
 
 /* ---------- 旋律軌跡 ---------- */
-const TOTAL=LISTS.節拍.reduce((a,b)=>a+b),LO=Math.min(...LISTS.音符)-3,HI=Math.max(...LISTS.音符)+2;
 function drawRoll(ev){
+  const TOTAL=LISTS.節拍.reduce((a,b)=>a+b),LO=Math.min(...LISTS.音符)-3,HI=Math.max(...LISTS.音符)+2;
   const X=1000/TOTAL,Y=v=>60-(Math.max(LO,Math.min(HI,v))-LO)/(HI-LO)*54;
   let s='',x=0;
   LISTS.音符.forEach((n,i)=>{const w=LISTS.節拍[i]*X;s+=`<rect x="${x+1}" y="${Y(n)-3}" width="${w-2}" height="7" rx="2" fill="#cfd6e6"/>`;x+=w});
@@ -907,8 +959,9 @@ paint();
 const draw=ev=>level>3?drawLog(ev):level===3?drawSeats(ev):drawRoll(ev);
 
 /* ---------- 按鈕 ---------- */
-const intro=()=>level===5?say('',`第 5 關任務：${LV[5].name}`,`把四塊指令放進「重複」裡，讓 ${spots().length} 根水管依清單的 y 座標，每秒一根一根出場。四個積木都必須用到。`,'綠旗下面的積木已經組好固定。想想看，重複結構中要先做什麼、再做什麼？'):level===4?say('',`第 4 關任務：${LV[4].name}`,`把四塊指令放進「重複」裡，讓 ${spots().length} 台坦克依清單的 x 座標，每秒一台一台出場。四個積木都必須用到。`,'綠旗下面的積木已經組好固定。想想看，重複結構中要先做什麼、再做什麼？'):level===3?say('',`第 3 關任務：${LV[3].name}`,`讓點名人依序說出清單裡 ${NAMES.length} 個人的座號和姓名，例如「1${NAMES[0]}」，先座號再姓名。`,'一句話要同時有座號和姓名，哪一塊積木可以把它們接起來？'):level===2?say('',`第 2 關任務：${LV[2].name}`,`空格要自己填：可以打數字，也可以放進橢圓積木。讓程式依序播完清單裡的每一個音符。`,'注意下拉選單：什麼時候選「音符」，什麼時候選「節拍」？'):say('',`第 1 關任務：${LV[1].name}`,`把散落的積木接到綠旗下面，讓程式依序播放清單裡的 ${COUNT} 個音符。`,'組好後按「執行」，聽聽看結果。組錯也沒關係，可以拆開再試。');
-$('#go').onclick=run;
+const intro=()=>{task();if(solvedNow())$('#msg .q').textContent='已過關！可以點清單裡的值來修改，再執行看看。'};
+const task=()=>level===5?say('',`第 5 關任務：${LV[5].name}`,`把四塊指令放進「重複」裡，讓 ${spots().length} 根水管依清單的 y 座標，每秒一根一根出場。四個積木都必須用到。`,'綠旗下面的積木已經組好固定。想想看，重複結構中要先做什麼、再做什麼？'):level===4?say('',`第 4 關任務：${LV[4].name}`,`把四塊指令放進「重複」裡，讓 ${spots().length} 台坦克依清單的 x 座標，每秒一台一台出場。四個積木都必須用到。`,'綠旗下面的積木已經組好固定。想想看，重複結構中要先做什麼、再做什麼？'):level===3?say('',`第 3 關任務：${LV[3].name}`,`讓點名人依序說出清單裡 ${NAMES.length} 個人的座號和姓名，例如「1${NAMES[0]}」，先座號再姓名。`,'一句話要同時有座號和姓名，哪一塊積木可以把它們接起來？'):level===2?say('',`第 2 關任務：${LV[2].name}`,`空格要自己填：可以打數字，也可以放進橢圓積木。讓程式依序播完清單裡的每一個音符。`,'注意下拉選單：什麼時候選「音符」，什麼時候選「節拍」？'):say('',`第 1 關任務：${LV[1].name}`,`把散落的積木接到綠旗下面，讓程式依序播放清單裡的 ${COUNT} 個音符。`,'組好後按「執行」，聽聽看結果。組錯也沒關係，可以拆開再試。');
+$('#go').onclick=()=>{if(Date.now()-rejectedAt>500)run()};   // 剛填了不合格的值時先不執行，讓學生看到提醒
 $('#demo').onclick=demo;
 $('#stop').onclick=()=>{if(running||tanks.length)halt('已停止。')};
 $('#reset').onclick=()=>{halt();sprite={x:0,y:0};setIndex(0);clearLists();scatter();draw([]);intro()};
@@ -920,7 +973,7 @@ function setLevel(n){
   document.querySelectorAll('[data-win]').forEach(e=>e.hidden=+e.dataset.win!==n);$('#next').hidden=n===5;$('#next').textContent=`挑戰第 ${n+1} 關：${LV[n+1]?.name}`;
   $('#goal').textContent=LV[n].title;$('#winT').textContent=LV[n].win;$('#again').textContent=n>2?'再看一次':'再聽一次';
   document.querySelectorAll('.mon').forEach(m=>m.hidden=!LV[n].lists.includes(m.querySelector('h2').textContent));
-  $('.track').hidden=n>2;$('.stage').hidden=n!==3;
+  loadLists();$('.track').hidden=n>2;$('.stage').hidden=n!==3;
   $('.log').hidden=$('#field').hidden=n<4;sprite={x:0,y:0};
   if(n>3){resetLog();$('#axis').textContent=LV[n].axis;$('#field p').textContent=LV[n].hint}
   paint();$('main').dataset.lv=n;$('#z2').textContent=LV[n].zone||'組合區：接在綠旗下面';
