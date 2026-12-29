@@ -33,7 +33,7 @@ const WRONG_COL = 4 + N;      // 錯誤次數從第幾欄開始（從 0 算）
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('Scratch清單程式')
+    .setTitle('Scratch清單程式闖關')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scratch清單程式</title>
+<title>Scratch清單程式闖關</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#2f3a56;--line:#d5dbe8;--bg:#e9eef7;--ok:#0b7f5e;--bad:#c2381b}
@@ -29,13 +29,13 @@ h1{font-size:30px;font-weight:900;margin:0;line-height:1.15;white-space:nowrap}
 #report th,#report td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:right}
 #report th:first-child,#report td:first-child{text-align:left}
 #report tfoot td{font-weight:900;font-size:22px;border-bottom:0}
-.levels{display:flex;margin-right:auto;border:1px solid #b9c4dc;border-radius:8px;overflow:hidden}
+.levels{display:grid;grid-auto-flow:column;grid-auto-columns:90px;margin-right:auto;border:1px solid #b9c4dc;border-radius:8px;overflow:hidden}
 .levels button{border:0;background:#fff;color:var(--ink);min-height:42px;padding:3px 12px;font-size:15px;line-height:1.3;font-weight:700;white-space:nowrap}
 .levels small{display:block;font-size:12px;font-weight:500;line-height:1.2}
 .levels button+button{border-left:1px solid #b9c4dc}
 .levels button[aria-pressed=true]{background:#3557b7;color:#fff}
-.levels button.done{background:#0b7f5e;color:#fff}
-.levels button.done[aria-pressed=true]{box-shadow:inset 0 0 0 3px #ffd43b}   /* 已過關且正在玩的關卡加黃框 */
+.levels button.done{background:#3df07a;color:#0b3319}
+.levels button.done[aria-pressed=true]{box-shadow:inset 0 0 0 3px #3557b7}   /* 已過關且正在玩的關卡加藍框 */
 .levels button:focus-visible{outline-offset:-4px}
 .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:700;white-space:nowrap}
 .btn:disabled{opacity:.5;cursor:default}
@@ -150,7 +150,7 @@ dialog .more{border-top:1px solid var(--line);padding-top:14px}
 
 @media (min-width:1280px){.title{min-width:270px}}
 @media (min-width:821px) and (max-width:1500px){
-  header{column-gap:8px}h1{font-size:28px}.btn{padding:6px 11px;gap:6px}.levels button{padding:3px 8px}.tempo{font-size:14px;gap:6px}.tempo input{width:84px}
+  header{column-gap:8px}h1{font-size:28px}.btn{padding:6px 11px;gap:6px}.levels button{padding:3px 2px}.tempo{font-size:14px;gap:6px}.tempo input{width:84px}
 }
 /* 高度固定，不隨文字換行改變，否則會和積木區的縮放互相影響而不停跳動 */
 @media (min-width:821px){footer{height:130px}footer .card{min-height:0;overflow-y:auto}}
@@ -166,7 +166,7 @@ dialog .more{border-top:1px solid var(--line);padding-top:14px}
 </head>
 <body>
 <header>
-  <div class="title"><h1>Scratch清單程式</h1>
+  <div class="title"><h1>Scratch清單程式闖關</h1>
     <p id="goal">把積木組起來，播放清單裡的旋律</p>
     <div class="bar"><span>總分 <b id="total">0</b> / <span id="full"></span></span><span id="who"></span><button id="sync" type="button" disabled></button></div></div>
   <div class="levels" role="group" aria-label="關卡"><button data-level="1" aria-pressed="true"><small>第 1 關</small>播放旋律1</button><button data-level="2" aria-pressed="false"><small>第 2 關</small>播放旋律2</button><button data-level="3" aria-pressed="false"><small>第 3 關</small>全班唱名</button><button data-level="4" aria-pressed="false"><small>第 4 關</small>坦克大戰</button><button data-level="5" aria-pressed="false"><small>第 5 關</small>憤怒鳥</button></div>
